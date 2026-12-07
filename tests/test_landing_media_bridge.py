@@ -456,8 +456,8 @@ class TestHintForError(unittest.TestCase):
         self.assertIn("count=1", hint_for_error("vi_tri places ONE image: call with count=1"))
         self.assertIn("vi_tri sai dạng", hint_for_error("vi_tri page/index out of range"))
         # Lỗi MCP nhắc vi_tri giữa câu vẫn là lỗi từ chối tải (slug/quyền), không phải dạng vi_tri.
-        self.assertIn("Slug có thể SAI",
-                      hint_for_error("upload rejected: vi_tri không thuộc trang của hội thoại"))
+        self.assertIn("Slug có thể SAI", hint_for_error(
+            "upload rejected: Trang này do một hội thoại khác dựng và chưa có chủ, vi_tri …"))
 
     def test_slot_error_wins_over_upload_rejected(self):
         self.assertIn("Ô ẢNH", hint_for_error("upload rejected: vi_tri không phải ô ảnh"))
@@ -467,10 +467,25 @@ class TestHintForError(unittest.TestCase):
         self.assertIn("tệp ảnh", hint)
         self.assertNotIn("không phải File", hint)
 
+    def test_mcp_photo_errors_are_photo_hints_not_slug_hints(self):
+        for err in ("upload rejected: File tải lên không phải ảnh hợp lệ hoặc đã bị cắt dữ liệu.",
+                    "upload rejected: Ảnh base64 không hợp lệ.",
+                    "upload rejected: Ảnh quá lớn (tối đa 6MB), anh/chị gửi ảnh nhẹ hơn nha."):
+            hint = hint_for_error(err)
+            self.assertIn("ảnh khác", hint)
+            self.assertNotIn("Slug", hint)
+        # Lỗi tham số nội bộ giữa cầu ảnh và MCP: không phải slug, không phải ảnh của khách.
+        hint = hint_for_error("upload rejected: Truyền đúng MỘT trong hai: image_base64 hoặc image_ref")
+        self.assertIn("MỘT lần", hint)
+        self.assertIn("xác thực chủ trang", hint_for_error(
+            "upload rejected: Trang này thuộc tài khoản khác với tài khoản đang đăng nhập"))
+
     def test_bad_photo_and_system_errors(self):
-        for err in ("image too large", "not a valid image", "open failed: OSError"):
+        for err in ("image too large", "not a valid image"):
             self.assertIn("ảnh khác", hint_for_error(err))
-        for err in ("cannot resolve current chat/conversation", "bridge URL/key not configured"):
+        self.assertIn("gửi lại ảnh", hint_for_error("open failed: FileNotFoundError"))
+        for err in ("cannot resolve current chat/conversation", "bridge URL/key not configured",
+                    "path outside media-cache root", "not a regular file"):
             hint = hint_for_error(err)
             self.assertIn("KHÔNG phải do ảnh", hint)
             self.assertIn("KHÔNG bảo khách gửi lại ảnh", hint)

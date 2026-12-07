@@ -9174,7 +9174,7 @@ def _zalo_upload_recent_image_to_landing_handler(args: Any = None, **kwargs) -> 
     except _LandingBridgeError as e:
         err = str(e)
         details = getattr(e, "details", None) or {}
-        if details.get("code") or details.get("o_anh"):
+        if details.get("o_anh") or details.get("code") in _lbridge.MA_O_ANH:
             # Ô ảnh chưa rõ/sai (CHON_O_ANH, KHONG_PHAI_O_ANH…): đưa nguyên danh sách ô để
             # agent hỏi khách thay ảnh nào, ảnh vẫn còn trong chat nên gọi lại được.
             return {"success": False, "error": err, **details,

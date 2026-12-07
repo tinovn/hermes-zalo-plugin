@@ -82,6 +82,9 @@ _HINT_HE_THONG = ("Lỗi phía hệ thống, KHÔNG phải do ảnh. Báo khách
 _HINT_SLUG_SAI = ("Slug có thể SAI hoặc landing không thuộc hội thoại này. Gọi "
                   "mcp_tino_landing_list để lấy đúng slug landing của hội thoại, rồi gọi lại tool "
                   "này với slug đó. KHÔNG tự bịa slug từ nội dung ảnh.")
+# Mã ô ảnh của MCP (landing_upload_image): chỉ những mã này mới là "chọn lại ô ảnh"; mã khác
+# (lỗi web-build, giới hạn lượt…) đi theo bảng gợi ý chung.
+MA_O_ANH = frozenset({"CHON_O_ANH", "KHONG_PHAI_O_ANH", "KHONG_CO_O_ANH"})
 # (chuỗi cần khớp, gợi ý); chuỗi bắt đầu bằng "^" = lỗi cục bộ, chỉ khớp ĐẦU thông báo (lỗi MCP
 # "upload rejected: …" có thể nhắc vi_tri mà không phải lỗi dạng vi_tri).
 _HINT_THEO_LOI = (
@@ -97,16 +100,30 @@ _HINT_THEO_LOI = (
     ("ô ảnh",
      "vi_tri phải trỏ vào một Ô ẢNH của mục: mcp_tino_landing_map(slug, index=<mục>) xem các ô "
      "format:image rồi gọi lại với đúng path."),
-    ("upload rejected", _HINT_SLUG_SAI),
+    # Lỗi MCP tới dưới dạng "upload rejected: <message>": ảnh hỏng phải ra gợi ý ảnh hỏng,
+    # chỉ "không tìm thấy" / "hội thoại khác" mới là slug sai (review 08/12/2026).
+    ("không phải ảnh hợp lệ", _HINT_ANH_HONG),
+    ("bị cắt dữ liệu", _HINT_ANH_HONG),
+    ("Ảnh quá lớn", _HINT_ANH_HONG),
+    ("base64 không hợp lệ", _HINT_ANH_HONG),
+    ("tài khoản khác",
+     "Trang thuộc tài khoản khác với tài khoản đang đăng nhập: làm đúng hướng dẫn xác thực chủ "
+     "trang trong error rồi gọi lại; KHÔNG đổi sang slug khác, KHÔNG bảo khách gửi lại ảnh."),
+    ("hội thoại khác", _HINT_SLUG_SAI),
+    ("not_found", _HINT_SLUG_SAI),
+    ("không tìm thấy", _HINT_SLUG_SAI),
+    ("Không tìm thấy", _HINT_SLUG_SAI),
     ("no recent image",
      "Chưa thấy ảnh nào khách gửi trong chat này (nhận cả ảnh gửi dạng Ảnh lẫn tệp ảnh; link ảnh "
      "dán trong tin nhắn thì không). Nhờ khách gửi ảnh vào chat rồi gọi lại."),
     ("image too large", _HINT_ANH_HONG),
     ("not a valid image", _HINT_ANH_HONG),
-    ("not a regular file", _HINT_ANH_HONG),
-    ("open failed", _HINT_ANH_HONG),
-    ("invalid basename", _HINT_ANH_HONG),
-    ("outside media-cache", _HINT_ANH_HONG),
+    ("open failed",
+     "Không đọc được ảnh đã lưu (có thể đã bị dọn khỏi bộ nhớ tạm). Nhờ khách gửi lại ảnh vào "
+     "chat rồi gọi lại tool này."),
+    ("not a regular file", _HINT_HE_THONG),
+    ("invalid basename", _HINT_HE_THONG),
+    ("outside media-cache", _HINT_HE_THONG),
     ("cannot resolve current chat", _HINT_HE_THONG),
     ("bridge URL", _HINT_HE_THONG),
 )
@@ -118,8 +135,6 @@ def hint_for_error(err: str) -> str:
     for needle, hint in _HINT_THEO_LOI:
         if (text.startswith(needle[1:]) if needle.startswith("^") else needle in text):
             return hint
-    if "not_found" in text or "hội thoại khác" in text:
-        return _HINT_SLUG_SAI
     return ("Thử lại MỘT lần. Vẫn lỗi thì báo khách ảnh chưa gắn được lên web; KHÔNG nói ảnh của "
             "khách có vấn đề.")
 

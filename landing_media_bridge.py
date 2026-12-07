@@ -71,6 +71,59 @@ class BridgeError(Exception):
         self.details = details or {}
 
 
+# Gợi ý cho agent theo ĐÚNG lỗi. 02/12/2026: model gọi tool với tham số rỗng, cầu ảnh báo
+# "slug required" mà gợi ý chung lại bảo "nhờ khách gửi lại ảnh" → bot bắt khách gửi lại 4 ảnh
+# vẫn còn nguyên trong chat. Ảnh khách gửi dạng tệp cũng vào sổ ảnh gần nhất (adapter
+# _capture_recent_image ở nhánh file), nên không còn dặn "gửi dạng ẢNH, không phải File".
+_HINT_ANH_HONG = ("Ảnh này không dùng được (hỏng, không phải ảnh hoặc quá lớn). Nhờ khách gửi "
+                  "ảnh khác rồi gọi lại tool này.")
+_HINT_HE_THONG = ("Lỗi phía hệ thống, KHÔNG phải do ảnh. Báo khách ảnh chưa gắn được lên web, "
+                  "đội kỹ thuật sẽ kiểm tra; KHÔNG bảo khách gửi lại ảnh.")
+_HINT_SLUG_SAI = ("Slug có thể SAI hoặc landing không thuộc hội thoại này. Gọi "
+                  "mcp_tino_landing_list để lấy đúng slug landing của hội thoại, rồi gọi lại tool "
+                  "này với slug đó. KHÔNG tự bịa slug từ nội dung ảnh.")
+# (chuỗi cần khớp, gợi ý); chuỗi bắt đầu bằng "^" = lỗi cục bộ, chỉ khớp ĐẦU thông báo (lỗi MCP
+# "upload rejected: …" có thể nhắc vi_tri mà không phải lỗi dạng vi_tri).
+_HINT_THEO_LOI = (
+    ("slug required",
+     "Thiếu slug. Gọi lại ĐÚNG tool này kèm slug trang của khách (slug đã dùng ở "
+     "landing_build/landing_update trong hội thoại này; chưa rõ thì gọi mcp_tino_landing_list), "
+     "giữ vi_tri nếu đang thay một ô ảnh. Ảnh khách gửi vẫn còn trong chat — KHÔNG nhờ khách "
+     "gửi lại ảnh."),
+    ("^vi_tri places ONE image", "vi_tri chỉ gắn MỘT ảnh: gọi lại với count=1."),
+    ("^vi_tri",
+     "vi_tri sai dạng: gọi mcp_tino_landing_map(slug, index=<mục>) lấy page, index và path của ô "
+     "format:image rồi gọi lại với vi_tri={page, index, path}."),
+    ("ô ảnh",
+     "vi_tri phải trỏ vào một Ô ẢNH của mục: mcp_tino_landing_map(slug, index=<mục>) xem các ô "
+     "format:image rồi gọi lại với đúng path."),
+    ("upload rejected", _HINT_SLUG_SAI),
+    ("no recent image",
+     "Chưa thấy ảnh nào khách gửi trong chat này (nhận cả ảnh gửi dạng Ảnh lẫn tệp ảnh; link ảnh "
+     "dán trong tin nhắn thì không). Nhờ khách gửi ảnh vào chat rồi gọi lại."),
+    ("image too large", _HINT_ANH_HONG),
+    ("not a valid image", _HINT_ANH_HONG),
+    ("not a regular file", _HINT_ANH_HONG),
+    ("open failed", _HINT_ANH_HONG),
+    ("invalid basename", _HINT_ANH_HONG),
+    ("outside media-cache", _HINT_ANH_HONG),
+    ("cannot resolve current chat", _HINT_HE_THONG),
+    ("bridge URL", _HINT_HE_THONG),
+)
+
+
+def hint_for_error(err: str) -> str:
+    """Gợi ý cho agent theo thông báo BridgeError (khớp chuỗi con, thứ tự trong bảng)."""
+    text = str(err or "")
+    for needle, hint in _HINT_THEO_LOI:
+        if (text.startswith(needle[1:]) if needle.startswith("^") else needle in text):
+            return hint
+    if "not_found" in text or "hội thoại khác" in text:
+        return _HINT_SLUG_SAI
+    return ("Thử lại MỘT lần. Vẫn lỗi thì báo khách ảnh chưa gắn được lên web; KHÔNG nói ảnh của "
+            "khách có vấn đề.")
+
+
 # A page slot path from landing_map: ``image``, ``items.1.image``, ``items[1].image``.
 _SLOT_PATH_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+|\[\d+\])*$")
 # What the MCP returns after attaching into the page — forwarded to the agent as-is.

@@ -9174,27 +9174,15 @@ def _zalo_upload_recent_image_to_landing_handler(args: Any = None, **kwargs) -> 
     except _LandingBridgeError as e:
         err = str(e)
         details = getattr(e, "details", None) or {}
-        if details.get("code") or details.get("o_anh"):
+        if details.get("o_anh") or details.get("code") in _lbridge.MA_O_ANH:
             # Ô ảnh chưa rõ/sai (CHON_O_ANH, KHONG_PHAI_O_ANH…): đưa nguyên danh sách ô để
             # agent hỏi khách thay ảnh nào, ảnh vẫn còn trong chat nên gọi lại được.
             return {"success": False, "error": err, **details,
                     "hint": details.get("next_step") or
                     "Chọn path trong o_anh (hoặc mcp_tino_landing_map(index=…)) rồi gọi lại."}
-        # Targeted hints so the agent self-corrects instead of blaming the photo:
-        # a rejected upload usually means WRONG SLUG (agent invented one from the
-        # image content) or an ownership problem — not a broken image.
-        if "ô ảnh" in err:
-            hint = ("vi_tri phải trỏ vào một Ô ẢNH của mục: mcp_tino_landing_map(slug, index=<mục>) "
-                    "xem các ô format:image rồi gọi lại với đúng path.")
-        elif "upload rejected" in err or "not_found" in err or "hội thoại khác" in err:
-            hint = ("Slug có thể SAI hoặc landing không thuộc hội thoại này. Gọi "
-                    "mcp_tino_landing_list để lấy đúng slug landing của hội thoại, "
-                    "rồi gọi lại tool này với slug đó. KHÔNG tự bịa slug từ nội dung ảnh.")
-        elif "no recent image" in err:
-            hint = "Nhờ khách gửi lại ảnh dạng ẢNH (không phải File), rồi thử lại."
-        else:
-            hint = "Thử lại; nếu vẫn lỗi, nhờ khách gửi lại ảnh dạng ẢNH (không phải File)."
-        return {"success": False, "error": err, "hint": hint}
+        # Gợi ý theo đúng lỗi để agent tự sửa, không đổ cho ảnh của khách (bảng ở
+        # landing_media_bridge.hint_for_error).
+        return {"success": False, "error": err, "hint": _lbridge.hint_for_error(err)}
     except Exception:
         logger.warning("[zalo-personal] landing bridge upload crashed", exc_info=True)
         return {"success": False, "error": "upload lỗi nội bộ, thử lại sau."}

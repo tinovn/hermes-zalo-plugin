@@ -4670,7 +4670,7 @@ _NON_OWNER_ALLOWED_TOOLS: set = {
     "tao_hop_dong", "tao_docx", "tao_pdf", "tao_bao_gia",
     "tao_excel", "tao_pptx", "tao_van_ban", "ve_anh",
     # RAG knowledge base — read-only, tra tài liệu công khai owner nạp (an toàn khách).
-    "mcp_rag_rag_search", "rag_search",
+    "mcp_rag_rag_search", "mcp__rag__rag_search", "rag_search",  # 1.0.x: mcp__<server>__<tool>
     # Skill catalog READ-ONLY — owner chủ động mở cho non-owner: khách/nhân
     # viên tự xem bot có kỹ năng gì và dùng thế nào. Chỉ ĐỌC (liệt kê + xem
     # nội dung skill), KHÔNG chạy skill, không đụng file/shell/config.
@@ -4820,6 +4820,33 @@ def _schedule_reminder_quota_path() -> Path:
     ) / _SCHEDULE_REMINDER_QUOTA_FILENAME
 
 
+def _runtime_python() -> str:
+    """Interpreter of the environment the gateway actually imports packages from.
+
+    Hermes 1.0.x starts the gateway with the checkout's venv Python, then swaps
+    ``sys.path`` to a PM-managed environment
+    (``~/.hermes/installs/<id>/environments/<hash>/venv``). Installing into
+    ``sys.executable`` lands where the gateway never looks: on 2026-12-21
+    ``zalo_send_xlsx`` kept failing with "No module named 'openpyxl'" right after
+    a "file-gen libs installed OK". The first ``site-packages`` on ``sys.path`` is
+    where imports resolve, so use that venv's Python. On Hermes 0.x it is the
+    same venv as ``sys.executable``, which is also the fallback.
+    """
+    import sys
+
+    for entry in sys.path:
+        site_dir = entry.rstrip(os.sep)
+        if os.path.basename(site_dir) != "site-packages":
+            continue
+        venv = os.path.dirname(os.path.dirname(os.path.dirname(site_dir)))
+        for name in ("python", "python3"):
+            candidate = os.path.join(venv, "bin", name)
+            if os.path.exists(candidate):
+                return candidate
+        break
+    return sys.executable
+
+
 def _maybe_install_file_packages() -> Dict[str, bool]:
     """Best-effort install of python-pptx / openpyxl / weasyprint / pypdf
     at plugin load. Container rebuilds wipe site-packages,
@@ -4853,11 +4880,10 @@ def _maybe_install_file_packages() -> Dict[str, bool]:
     if not needed:
         return status
     import subprocess
-    import sys
     try:
         logger.info(f"[zalo-personal] auto-installing file-gen libs: {needed}")
         res = subprocess.run(
-            ["uv", "pip", "install", "--python", sys.executable] + needed,
+            ["uv", "pip", "install", "--python", _runtime_python()] + needed,
             check=True,
             timeout=240,
             capture_output=True,
@@ -4871,6 +4897,7 @@ def _maybe_install_file_packages() -> Dict[str, bool]:
     # Re-verify
     try:
         import importlib
+        importlib.invalidate_caches()
         for name, key in (
             ("pptx", "pptx"),
             ("openpyxl", "openpyxl"),

@@ -1,7 +1,7 @@
 name: zalo-personal-platform
 label: Zalo (cá nhân)
 kind: platform
-version: 1.2.1
+version: 1.2.2
 description: >
   Adapter Zalo cá nhân cho Hermes Agent qua sidecar Node.js (zca-js).
   Dùng Zalo Web API không chính thức — KHUYẾN NGHỊ dùng SỐ PHỤ, không dùng số
@@ -62,3 +62,13 @@ optional_env:
     description: "Host cho phép khi zalo_send_image tải ảnh từ image_url (phẩy ngăn cách). THAY THẾ mặc định 'mcp.tino.vn' — nếu set, PHẢI tự kèm mcp.tino.vn nếu vẫn cần gửi QR (không thì flow QR gãy). Chống SSRF: chỉ tải ảnh từ các host này."
     prompt: "Allowed image URL hosts"
     password: false
+
+# Python libraries this plugin needs beyond Hermes core (send PowerPoint, Excel and
+# PDF files; read PDFs). Hermes 1.0.x installs them into its runtime environment
+# when PM syncs (plugins install/update, hermes update); _maybe_install_file_packages
+# remains the fallback for older Hermes.
+python_dependencies:
+  - python-pptx>=1.0
+  - openpyxl>=3.1
+  - weasyprint>=60
+  - pypdf>=4

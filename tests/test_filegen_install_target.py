@@ -11,8 +11,16 @@ and on both, python-pptx / openpyxl / weasyprint / pypdf were missing, so
 customers asking for PowerPoint, Excel or PDF got nothing.
 
 A hardcoded interpreter path cannot be right for every deployment, so this
-test pins the invariant instead of the path: install into ``sys.executable``,
-the interpreter the gateway is running under.
+test pins the invariant instead of the path: install into the environment the
+gateway imports from.
+
+That used to be ``sys.executable``. Hermes 1.0.x breaks it: the gateway starts
+with the checkout's venv Python, then swaps ``sys.path`` to a PM-managed
+environment under ``~/.hermes/installs/``. On 2026-12-21 a customer's Excel
+request failed with "No module named 'openpyxl'" right after the installer
+logged success, because the libs went into the checkout venv. The target is
+now ``_runtime_python()``: the venv of the first ``site-packages`` on
+``sys.path``, falling back to ``sys.executable``.
 """
 
 import ast
@@ -39,9 +47,10 @@ class TestFileGenInstallTarget(unittest.TestCase):
         self.assertIsNotNone(m, "could not find the uv pip install call")
         target = m.group(1).strip()
         self.assertEqual(
-            target, "sys.executable",
-            f"file-gen libs install into {target}; a hardcoded interpreter path "
-            f"is wrong on any host whose venv lives elsewhere, and the failure "
+            target, "_runtime_python()",
+            f"file-gen libs install into {target}; anything but the environment "
+            f"the gateway imports from is wrong (a hardcoded path on hosts whose "
+            f"venv lives elsewhere, sys.executable on Hermes 1.0.x), and the failure "
             f"is only a WARNING so nobody notices until a customer asks for a file",
         )
 
@@ -74,6 +83,58 @@ class TestFileGenInstallTarget(unittest.TestCase):
                 f"{node.name}() uses sys.executable but sys is not imported "
                 f"in the function or at module level",
             )
+
+
+
+def _load_runtime_python():
+    """Compile _runtime_python() on its own: importing the adapter pulls in Hermes."""
+    tree = ast.parse(_source())
+    node = next(n for n in tree.body
+                if isinstance(n, ast.FunctionDef) and n.name == "_runtime_python")
+    namespace = {"os": os}
+    exec(compile(ast.Module(body=[node], type_ignores=[]), _ADAPTER, "exec"), namespace)
+    return namespace["_runtime_python"]
+
+
+class TestRuntimePython(unittest.TestCase):
+    def setUp(self):
+        import sys
+        import tempfile
+
+        self._sys_path = list(sys.path)
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = self._tmp.name
+        self.runtime_python = _load_runtime_python()
+
+    def tearDown(self):
+        import sys
+
+        sys.path[:] = self._sys_path
+        self._tmp.cleanup()
+
+    def _venv(self, name: str) -> str:
+        site = os.path.join(self.root, name, "lib", "python3.14", "site-packages")
+        os.makedirs(site)
+        os.makedirs(os.path.join(self.root, name, "bin"))
+        with open(os.path.join(self.root, name, "bin", "python"), "w"):
+            pass
+        return site
+
+    def test_picks_the_environment_imports_resolve_from(self):
+        """Hermes 1.0.x: PM puts its environment's site-packages first."""
+        import sys
+
+        pm_site = self._venv("pm-env")
+        checkout_site = self._venv("checkout-venv")
+        sys.path[:] = ["/srv/hermes", pm_site + os.sep, checkout_site]
+        self.assertEqual(self.runtime_python(),
+                         os.path.join(self.root, "pm-env", "bin", "python"))
+
+    def test_falls_back_to_sys_executable(self):
+        import sys
+
+        sys.path[:] = ["/srv/hermes", os.path.join(self.root, "no-such", "site-packages")]
+        self.assertEqual(self.runtime_python(), sys.executable)
 
 
 if __name__ == "__main__":
